@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>유피 자랭 정보</title>
-<meta name="claude:search" content="리그 오브 레전드 자유랭크용 라인별 챔피언 선택과 상성 확인 도구. 라인을 고르고 내 챔피언과 상대 챔피언을 찍으면 유리, 팽팽, 불리 판정과 상대하기 어려운 챔피언, 잘 잡는 챔피언, 운영 팁을 보여 준다. 챔피언 초상화, 라인마다 팀원 이름과 챔피언을 골라 저장하는 팀 조합 보드, 오른쪽 위에서 펼치는 메모장,한타·돌진·포킹 같은 추천 5인 조합과 라인별 메타 승률 참고표도 있다. 짙은 파란 바탕에 빛나는 원형 HUD 레이더 디자인이며 챔피언 카운터 표, 픽 도우미와 비슷하다.">
+<meta name="claude:search" content="리그 오브 레전드 자유랭크용 라인별 챔피언 선택과 상성 확인 도구. 라인을 고르고 내 챔피언과 상대 챔피언을 찍으면 유리, 팽팽, 불리 판정과 상대하기 어려운 챔피언, 잘 잡는 챔피언, 운영 팁을 보여 준다. 챔피언 초상화, 라인마다 팀원 이름과 챔피언을 골라 팀원과 공유 저장하는 팀 조합 보드, 오른쪽 위에서 펼치는 공유 메모장, 한타·돌진·포킹 같은 추천 5인 조합과 라인별 메타 승률 참고표도 있다. 짙은 파란 바탕에 빛나는 원형 HUD 레이더 디자인이며 챔피언 카운터 표, 픽 도우미와 비슷하다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
@@ -125,7 +125,7 @@ svg text{font-family:"Noto Sans KR",sans-serif}
 <button class="memo-btn" id="memoBtn" type="button" aria-expanded="false" aria-controls="memo">메모장</button>
 <div class="memo" id="memo" hidden>
 <div class="memo-head"><b>메모장</b><span id="memoSt">입력하면 자동으로 저장돼요</span><button class="ghost" id="memoClose" type="button">닫기</button></div>
-<textarea id="memoTxt" placeholder="밴할 챔피언, 상대 팀 특징, 오늘 연습할 것 등을 적어 두세요."></textarea>
+<textarea id="memoTxt" maxlength="5000" placeholder="밴할 챔피언, 상대 팀 특징, 오늘 연습할 것 등을 적어 두세요."></textarea>
 </div>
 </div>
 </header>
@@ -153,7 +153,7 @@ svg text{font-family:"Noto Sans KR",sans-serif}
 <section class="panel team">
 <div class="row"><h2 style="margin:0">우리 팀 조합</h2>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="tstat" id="teamSt" aria-live="polite"></span><button class="act" id="saveTeam" type="button">저장</button><button class="ghost" id="addTeam" type="button">내 챔피언을 이 라인에 넣기</button><button class="ghost" id="reset" type="button">챔피언 비우기</button></div></div>
-<p class="note" style="margin:0 0 12px">라인마다 팀원 이름과 챔피언을 바꾼 뒤 저장을 누르세요. 저장한 내용은 이 브라우저에 남아요.</p>
+<p class="note" id="teamNote" style="margin:0 0 12px"></p>
 <div class="board" id="board"></div>
 </section>
 
@@ -274,19 +274,72 @@ if(!Object.values(S.team).some(t=>t.p||t.c)){
   // 예시 조합 (자유롭게 바꾸세요)
   [["탑","김탑","오른"],["정글","이정글","리 신"],["미드","박미드","아리"],["원딜","최원딜","케이틀린"],["서폿","정서폿","레오나"]].forEach(([l,p,c])=>S.team[l]={p,c});
 }
-let savedSnap=JSON.stringify(S.team);
+const hadLocal=savedAt>0;
+const EMPTY=JSON.stringify({p:"",c:""});
+const LID={"탑":"top","정글":"jungle","미드":"mid","원딜":"adc","서폿":"sup"};
+const saved={};LANES.forEach(l=>saved[l]=JSON.stringify(S.team[l]));
+// mode: local(이 브라우저만) · connecting · shared(팀 공유)
+let mode="local",DB=null,USER=null,myId="",canWrite=true,saving=0,saveErr="",lastSave={at:savedAt,name:""},firstServer=true;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({lane:S.lane,me:S.me,en:S.en,slot:S.slot}))}catch(e){}};
 const hm=t=>new Date(t).toLocaleTimeString("ko-KR",{hour:"numeric",minute:"2-digit"});
+const dirtyLanes=()=>LANES.filter(l=>JSON.stringify(S.team[l])!==saved[l]);
+const Q={};
+function queue(k,fn){const p=(Q[k]||Promise.resolve()).catch(()=>{}).then(fn);Q[k]=p;return p}
+async function nameOf(id){if(!id||!USER)return "";try{const ps=await USER.profiles([id]);return (ps&&ps[id]&&ps[id].name)||""}catch(e){return ""}}
 function teamStatus(){
-  const el=document.getElementById("teamSt"),dirty=JSON.stringify(S.team)!==savedSnap;
-  el.className="tstat "+(dirty?"dirty":savedAt?"ok":"");
-  el.textContent=dirty?"저장 안 된 변경이 있어요":savedAt?`저장됨 · ${hm(savedAt)}`:"예시 값이에요";
+  const el=document.getElementById("teamSt"),d=dirtyLanes().length;
+  let cls="",txt;
+  if(mode==="connecting")txt="공유 저장소에 연결하는 중…";
+  else if(saving)txt="저장하는 중…";
+  else if(saveErr){cls="dirty";txt=saveErr}
+  else if(!canWrite){cls="dirty";txt="보기 권한만 있어서 저장할 수 없어요"}
+  else if(d){cls="dirty";txt="저장 안 된 변경이 있어요"}
+  else if(lastSave.at){cls="ok";txt=`저장됨 · ${hm(lastSave.at)}`+(lastSave.name?` · ${lastSave.name}`:"")}
+  else txt=mode==="shared"?"아직 팀이 저장한 조합이 없어요":"예시 값이에요";
+  el.className="tstat "+cls;el.textContent=txt;
+  document.getElementById("saveTeam").disabled=!canWrite||mode==="connecting";
+  document.getElementById("teamNote").textContent=mode==="shared"
+    ?"팀 공유 저장 중: 저장을 누르면 이 페이지를 여는 팀원 모두에게 같은 이름과 챔피언이 보여요. 다른 팀원이 저장하면 자동으로 바뀌어요."
+    :"라인마다 팀원 이름과 챔피언을 바꾼 뒤 저장을 누르세요. 지금은 이 브라우저에만 저장돼요. 팀 공유 저장은 claude.ai 페이지에서 열었을 때 동작해요.";
 }
-function saveTeam(){
-  savedAt=Date.now();
-  try{localStorage.setItem(TKEY,JSON.stringify({team:S.team,at:savedAt}));savedSnap=JSON.stringify(S.team)}
-  catch(e){savedAt=0;const el=document.getElementById("teamSt");el.className="tstat dirty";el.textContent="이 브라우저에서는 저장할 수 없어요";return}
+async function saveTeam(){
+  if(!canWrite)return;
+  const ls=dirtyLanes();saveErr="";
+  if(!ls.length){teamStatus();return}
+  const at=Date.now();
+  try{localStorage.setItem(TKEY,JSON.stringify({team:S.team,at}))}catch(e){}
+  if(mode!=="shared"){
+    try{localStorage.getItem(TKEY)}catch(e){saveErr="이 브라우저에서는 저장할 수 없어요";teamStatus();return}
+    ls.forEach(l=>saved[l]=JSON.stringify(S.team[l]));lastSave={at,name:""};teamStatus();return;
+  }
+  saving++;teamStatus();
+  const res=await Promise.allSettled(ls.map(l=>{
+    const snap=JSON.stringify(S.team[l]),v={p:S.team[l].p.slice(0,20),c:S.team[l].c,at,by:myId};
+    return queue(l,()=>DB.collection("team").doc(LID[l]).set(v)).then(()=>{if(JSON.stringify(S.team[l])===snap)saved[l]=snap});
+  }));
+  saving--;
+  if(res.some(r=>r.status==="rejected"))saveErr="저장하지 못했어요. 권한이나 연결을 확인해 주세요";
+  else{lastSave={at,name:""};nameOf(myId).then(n=>{if(lastSave.at===at){lastSave.name=n;teamStatus()}})}
   teamStatus();
+}
+let pend=false;
+function softRender(){const b=document.getElementById("board");if(b.contains(document.activeElement)&&document.activeElement.tagName==="INPUT"){pend=true;teamStatus()}else render()}
+function onTeam(qs){
+  const server=!(qs.metadata&&qs.metadata.fromCache);
+  const seen=new Set();let latest=null;
+  qs.docs.forEach(d=>{
+    const l=LANES.find(x=>LID[x]===d.id);if(!l)return;seen.add(l);
+    const v=d.data()||{},t={p:String(v.p||"").slice(0,20),c:String(v.c||"")};
+    const wasDirty=JSON.stringify(S.team[l])!==saved[l];
+    saved[l]=JSON.stringify(t);if(!wasDirty)S.team[l]=t;
+    if(v.at&&(!latest||+v.at>latest.at))latest={at:+v.at,by:String(v.by||"")};
+  });
+  if(server&&firstServer){
+    firstServer=false;
+    LANES.forEach(l=>{if(!seen.has(l)){saved[l]=EMPTY;if(!hadLocal)S.team[l]={p:"",c:""}}});
+  }
+  if(latest){const L=latest;lastSave={at:L.at,name:""};nameOf(L.by).then(n=>{if(lastSave.at===L.at){lastSave.name=n;teamStatus()}})}
+  softRender();
 }
 const OPTS=(()=>{const inD=new Set(LANES.flatMap(l=>D[l].map(c=>c[0])));
   const extra=Object.keys(ID).filter(n=>!inD.has(n));
@@ -389,13 +442,49 @@ board.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.p){e.p
 
 const memo=document.getElementById("memo"),memoBtn=document.getElementById("memoBtn"),memoTxt=document.getElementById("memoTxt"),memoSt=document.getElementById("memoSt");
 try{const m=JSON.parse(localStorage.getItem(MKEY)||"null");if(m&&typeof m.text==="string"){memoTxt.value=m.text;if(m.at)memoSt.textContent=`저장됨 · ${hm(m.at)}`}}catch(e){}
+board.addEventListener("focusout",()=>setTimeout(()=>{if(pend&&!board.contains(document.activeElement)){pend=false;render()}},0));
 const openMemo=on=>{memo.hidden=!on;memoBtn.setAttribute("aria-expanded",on);if(on)memoTxt.focus();else memoBtn.focus()};
 memoBtn.addEventListener("click",()=>openMemo(memo.hidden));
 document.getElementById("memoClose").addEventListener("click",()=>openMemo(false));
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!memo.hidden)openMemo(false)});
 document.addEventListener("pointerdown",e=>{if(!memo.hidden&&!e.target.closest(".memo-wrap"))openMemo(false)});
-let memoTimer=0;
-memoTxt.addEventListener("input",()=>{memoSt.textContent="입력 중…";clearTimeout(memoTimer);memoTimer=setTimeout(()=>{const at=Date.now();try{localStorage.setItem(MKEY,JSON.stringify({text:memoTxt.value,at}));memoSt.textContent=`저장됨 · ${hm(at)}`}catch(e){memoSt.textContent="이 브라우저에서는 저장할 수 없어요"}},500)});
+let memoTimer=0,memoDirty=false;
+function saveMemo(){
+  const at=Date.now(),text=memoTxt.value.slice(0,5000);
+  try{localStorage.setItem(MKEY,JSON.stringify({text,at}))}catch(e){}
+  if(mode!=="shared"){
+    try{localStorage.getItem(MKEY);memoDirty=false;memoSt.textContent=`저장됨 · ${hm(at)}`}catch(e){memoSt.textContent="이 브라우저에서는 저장할 수 없어요"}
+    return;
+  }
+  memoSt.textContent="저장하는 중…";
+  queue("memo",()=>DB.doc("memo/main").set({text,at,by:myId}))
+    .then(()=>{if(memoTxt.value.slice(0,5000)===text)memoDirty=false;memoSt.textContent=`팀 공유 · 저장됨 · ${hm(at)}`})
+    .catch(()=>{memoSt.textContent="저장하지 못했어요. 권한이나 연결을 확인해 주세요"});
+}
+memoTxt.addEventListener("input",()=>{memoDirty=true;memoSt.textContent="입력 중…";clearTimeout(memoTimer);memoTimer=setTimeout(saveMemo,700)});
+function onMemo(snap){
+  if(!snap.exists){if(!memoDirty&&!memoTxt.value)memoSt.textContent="팀 공유 메모 · 입력하면 자동 저장돼요";return}
+  const v=snap.data()||{};
+  if(memoDirty)return;
+  memoTxt.value=String(v.text||"");
+  const at=+v.at||0;memoSt.textContent=at?`팀 공유 · 저장됨 · ${hm(at)}`:"팀 공유 메모";
+  if(at&&v.by)nameOf(String(v.by)).then(n=>{if(n&&!memoDirty)memoSt.textContent=`팀 공유 · 저장됨 · ${hm(at)} · ${n}`});
+}
+
+(async()=>{
+  const cl=window.claude;if(!cl||typeof cl.use!=="function")return;
+  mode="connecting";teamStatus();
+  const timer=setTimeout(()=>{if(mode==="connecting"){mode="local";teamStatus()}},10000);
+  let db=null;try{db=await cl.use("db")}catch(e){}
+  if(!db){clearTimeout(timer);mode="local";teamStatus();return}
+  DB=db;
+  try{USER=await cl.use("user");if(USER){myId=await USER.id();if(await USER.can("data.write")===false)canWrite=false}}catch(e){}
+  if(!canWrite)memoTxt.readOnly=true;
+  try{
+    db.collection("team").onSnapshot(qs=>{clearTimeout(timer);mode="shared";onTeam(qs)},()=>{clearTimeout(timer);mode="local";teamStatus()});
+    db.doc("memo/main").onSnapshot(s=>{if(mode==="shared"||mode==="connecting")onMemo(s)},()=>{});
+  }catch(e){clearTimeout(timer);mode="local";teamStatus()}
+})();
 render();
 }
 </script>
