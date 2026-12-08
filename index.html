@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자랭 상성 레이더</title>
+<meta name="claude:search" content="리그 오브 레전드 자유랭크용 라인별 챔피언 선택과 상성 확인 도구. 라인을 고르고 내 챔피언과 상대 챔피언을 찍으면 유리, 팽팽, 불리 판정과 상대하기 어려운 챔피언, 잘 잡는 챔피언, 운영 팁을 보여 준다. 챔피언 초상화, 다섯 라인 팀 조합 보드, 한타·돌진·포킹 같은 추천 5인 조합과 라인별 메타 승률 참고표도 있다. 짙은 파란 바탕에 빛나는 원형 HUD 레이더 디자인이며 챔피언 카운터 표, 픽 도우미와 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE everyday, a game-night tool with a sci-fi HUD mood
+   IDEA a holographic assistant's targeting radar that locks onto a lane matchup
+   PICTURE a large glowing ring scope: my champion vs enemy at the centre, verdict lighting the outer arc
+   COLOUR night-blue ground #020a26 in both themes, electric cyan #3fd4ff, white, warning pink #ff5c8a
+   TYPE Chakra Petch for figures and latin, Noto Sans KR for Korean
+   LAYOUT laptop: scope left, picker right, then matchup readout and team board; phone: title, scope, picker, readout */
+:root{color-scheme:dark;--bg:#020a26;--panel:#06163f;--line:#1d4a9c;--ink:#e8f6ff;--dim:#8fb6e8;--cy:#3fd4ff;--cy2:#1e7bff;--pk:#ff5c8a;--ok:#5dffc8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(1200px 700px at 20% 10%,#0a2d7a 0%,transparent 60%),linear-gradient(180deg,#031046,#020a26 55%);background-color:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;min-height:100%}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(63,212,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(63,212,255,.05) 1px,transparent 1px);background-size:40px 40px}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 48px;position:relative}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;margin-bottom:20px}
+h1{margin:0;font:700 clamp(30px,4.4vw,46px)/1.05 "Chakra Petch","Noto Sans KR",sans-serif;letter-spacing:-.02em;color:#fff;text-shadow:0 0 18px rgba(63,212,255,.55)}
+header p{margin:0;color:var(--dim);font-size:14px}
+h2{margin:0 0 10px;font-size:18px;color:#fff}
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;align-items:stretch}
+.scope{position:relative;aspect-ratio:1;max-height:560px;margin:auto;width:100%}
+.scope svg{width:100%;height:100%;display:block}
+.spin{transform-origin:200px 200px;animation:spin 24s linear infinite}
+.spin2{transform-origin:200px 200px;animation:spin 40s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin,.spin2{animation:none}}
+.panel{background:linear-gradient(180deg,rgba(10,40,110,.55),rgba(6,22,63,.75));border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:inset 0 0 24px rgba(63,212,255,.08)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+button{font:inherit;color:var(--ink);cursor:pointer}
+.tab{flex:1 1 0;min-height:44px;border:1px solid var(--line);background:rgba(2,10,38,.6);border-radius:10px;font-weight:700}
+.tab[aria-pressed=true]{background:var(--cy2);border-color:var(--cy);box-shadow:0 0 14px rgba(63,212,255,.5)}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.slot{min-height:56px;text-align:left;border:1px solid var(--line);background:rgba(2,10,38,.6);border-radius:10px;padding:6px 12px}
+.slot small{display:block;color:var(--dim);font-size:13px}
+.slot b{font-size:17px}
+.slot[aria-pressed=true]{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy),0 0 16px rgba(63,212,255,.35)}
+.slot.en[aria-pressed=true]{border-color:var(--pk);box-shadow:0 0 0 1px var(--pk),0 0 16px rgba(255,92,138,.35)}
+input[type=search],input[type=text]{width:100%;font:16px "Noto Sans KR",sans-serif;color:var(--ink);background:rgba(2,10,38,.75);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:12px}
+.ch{min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid var(--line);background:rgba(2,10,38,.55);border-radius:10px;padding:6px 4px;font-size:13px}
+.ch:hover{border-color:var(--cy)}
+.ch i{width:44px;height:44px;border-radius:50%;display:block;border:2px solid var(--cy);overflow:hidden;background:#031046}
+.ch i img,.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic{display:inline-block;width:28px;height:28px;border-radius:50%;overflow:hidden;border:1px solid var(--cy);vertical-align:middle;flex:none;background:#031046}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.seat .who{display:flex;align-items:center;gap:10px}
+.seat .who .pic{width:44px;height:44px;border-width:2px}
+.comps{margin-top:24px}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
+.comp{border:1px solid var(--line);border-radius:12px;padding:14px;background:rgba(2,10,38,.55);display:flex;flex-direction:column;gap:10px}
+.comp h3{margin:0;font-size:17px;color:#fff;display:flex;justify-content:space-between;gap:8px}
+.comp h3 span{color:#ffd966;font-size:14px;white-space:nowrap}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;text-align:center;font-size:13px}
+.five .pic{width:48px;height:48px;border-width:2px;display:block;margin:0 auto 4px}
+.five small{display:block;color:var(--dim);font-size:13px}
+.comp p{margin:0;font-size:14px}
+.comp dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px}
+.comp dt{color:var(--cy);white-space:nowrap}.comp dd{margin:0}
+.comp dd.weak{color:#ff9ab6}
+.meta{margin-top:24px}
+.mrow{display:grid;grid-template-columns:3.5em minmax(0,9em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(29,74,156,.5);font-size:14px}
+.mrow .nm{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:10px;border-radius:5px;background:rgba(29,74,156,.5);overflow:hidden}
+.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--cy2),var(--cy))}
+.mrow .wr{text-align:right;font-family:"Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
+.mlanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px}
+.mlanes h3{margin:12px 0 4px;font-size:15px;color:var(--cy)}
+.ch.me{border-color:var(--cy);background:rgba(30,123,255,.35)}
+.ch.en{border-color:var(--pk);background:rgba(255,92,138,.2)}
+.ch.en i{border-color:var(--pk)}
+.ch.hard i{box-shadow:0 0 0 3px rgba(255,92,138,.5)}
+.ch.good i{box-shadow:0 0 0 3px rgba(93,255,200,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;color:var(--dim);font-size:13px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legend .g::before{background:var(--ok)}.legend .h::before{background:var(--pk)}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:rgba(2,10,38,.6);border-radius:999px;padding:4px 12px;min-height:36px;font-size:14px}
+.chip.h{border-color:var(--pk)}.chip.g{border-color:var(--ok)}
+.empty{color:var(--dim);font-size:14px;margin:0}
+.tip{margin:0;font-size:15px}
+.team{margin-top:24px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.seat{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(2,10,38,.55);display:flex;flex-direction:column;gap:8px}
+.seat h3{margin:0;font:700 15px "Noto Sans KR",sans-serif;color:var(--cy)}
+.seat .pick{font-size:17px;font-weight:700;min-height:27px}
+.seat .pick.none{color:var(--dim);font-weight:400;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.act{min-height:44px;border:1px solid var(--cy);background:var(--cy2);border-radius:10px;padding:0 16px;font-weight:700}
+.ghost{min-height:44px;border:1px solid var(--line);background:transparent;border-radius:10px;padding:0 14px;color:var(--dim)}
+.note{color:var(--dim);font-size:13px;margin:16px 0 0}
+svg text{font-family:"Noto Sans KR",sans-serif}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.scope{max-width:440px}.read{grid-template-columns:minmax(0,1fr)}.board{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>자랭 상성 레이더</h1>
+<p>라인을 고르고, 내 챔피언과 상대 챔피언을 찍으면 상성을 알려 드려요.</p>
+</header>
+
+<section class="top">
+<div class="scope" id="scope" aria-live="polite"></div>
+<div class="panel">
+<div class="tabs" id="tabs" role="group" aria-label="라인 선택"></div>
+<div class="slots">
+<button class="slot" id="slotMe" type="button"><small>내 챔피언</small><b id="meName">-</b></button>
+<button class="slot en" id="slotEn" type="button"><small>상대 챔피언</small><b id="enName">-</b></button>
+</div>
+<input type="search" id="q" placeholder="챔피언 검색 (예: 아리)" autocomplete="off">
+<div class="grid" id="grid"></div>
+<div class="legend"><span class="g">내 챔피언이 잘 잡는 상대</span><span class="h">내 챔피언이 어려운 상대</span></div>
+</div>
+</section>
+
+<section class="read">
+<div class="panel"><h2 id="hardT">상대하기 어려운 챔피언</h2><div class="chips" id="hard"></div></div>
+<div class="panel"><h2 id="goodT">잘 잡는 챔피언</h2><div class="chips" id="good"></div></div>
+<div class="panel"><h2>운영 포인트</h2><p class="tip" id="tip"></p></div>
+</section>
+
+<section class="panel team">
+<div class="row"><h2 style="margin:0">우리 팀 조합</h2>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="act" id="addTeam" type="button">내 챔피언을 이 라인에 넣기</button><button class="ghost" id="reset" type="button">조합 비우기</button></div></div>
+<div class="board" id="board"></div>
+</section>
+
+<section class="panel comps">
+<h2>자랭 추천 조합</h2>
+<p class="note" style="margin:0 0 12px">조합 이론 기준으로 짠 예시예요. "우리 팀에 적용"을 누르면 위 팀 조합 보드에 다섯 챔피언이 들어가요. 난이도 ★가 많을수록 연계 연습이 필요해요.</p>
+<div class="clist" id="comps"></div>
+</section>
+
+<section class="panel meta">
+<h2>요즘 메타 참고</h2>
+<p class="note" style="margin:0">OP.GG 챔피언 순위, 패치 16.23, 솔로/듀오 랭크 에메랄드 이상, 2026-12-08 조회. 상위 28위 안의 챔피언만 옮겼어요. 자유랭크 통계가 아니라 참고용이에요.</p>
+<div class="mlanes" id="meta"></div>
+</section>
+
+<p class="note">상성과 조합은 일반적으로 알려진 내용을 정리한 참고 정보예요. 실시간 통계가 아니며 패치와 실력에 따라 달라질 수 있어요. 팀원 이름과 조합은 이 브라우저에만 저장돼요. 챔피언 이미지: CommunityDragon, 저작권은 Riot Games에 있어요.</p>
+</div>
+
+<script>
+{
+const LANES=["탑","정글","미드","원딜","서폿"];
+// [이름, 어려운 상대, 잘 잡는 상대, 운영 포인트]
+const D={
+"탑":[
+["다리우스",["티모","퀸","제이스"],["가렌","나서스","세트"],"출혈 5중첩을 쌓으면 이깁니다. 사거리 긴 상대에겐 무리하지 말고 정글 개입을 기다리세요."],
+["가렌",["다리우스","케일","제이스"],["나서스","오른"],"Q 이동속도로 짧게 치고 빠지기. 체력 낮은 상대에게 궁극기 마무리를 노리세요."],
+["피오라",["퀸","포피","마오카이"],["오른","세트","가렌"],"급소를 노리는 짧은 교환 후 빠지기. W(찌르기 응수)로 상대 핵심 CC를 받아치세요."],
+["세트",["피오라","오른","케일"],["나서스","마오카이"],"W(강펀치)는 투지를 모아서. 상대 돌진을 받아치는 구도가 좋습니다."],
+["제이스",["말파이트","렝가","카밀"],["다리우스","가렌","나서스"],"원거리 폼으로 견제해 체력 우위를 만들고, 붙는 챔피언에게는 거리를 유지하세요."],
+["티모",["판테온","레넥톤"],["다리우스","나서스","세트"],"실명으로 평타 챔피언을 묶고, 버섯으로 시야와 퇴로를 장악하세요."],
+["나서스",["다리우스","가렌","티모","제이스"],["말파이트","마오카이","오른"],"초반은 Q 스택에 집중. 불리한 상대에겐 손해 없이 버티는 게 승리입니다."],
+["말파이트",["나서스","블라디미르","케넨"],["제이스","트린다미어"],"Q 견제로 버티고 한타에서 궁극기 진입이 핵심. 물리 상대에게 특히 강합니다."],
+["오른",["피오라","나서스"],["말파이트","세트"],"라인전은 안정적으로, 아이템 업그레이드로 팀 전체 가치를 올리세요."],
+["레넥톤",["말파이트","퀸"],["티모","제이스","나서스"],"초반 6레벨 전에 분노 W로 강하게 교환하세요. 후반으로 갈수록 힘이 빠집니다."],
+["마오카이",["나서스","세트"],["피오라","케일"],"묘목으로 시야를 잡고 W로 붙어서 팀원과 함께 잡으세요."]
+],
+"정글":[
+["리 신",["워윅","렝가"],["아무무","세주아니","카직스"],"초반 갱킹과 카정이 강점. 3~4레벨에 주도권을 잡아 스노우볼을 굴리세요."],
+["비에고",["워윅","렝가","엘리스"],["아무무","세주아니"],"교전 후 빙의로 다음 상대를 잡는 연속 킬이 핵심. 한타 뒤쪽에서 진입하세요."],
+["자르반 4세",["렝가","그레이브즈"],["카직스","엘리스"],"E-Q 연계로 확정 갱킹을 노리고, 한타는 궁극기로 핵심 딜러를 가두세요."],
+["그레이브즈",["엘리스","리 신"],["카직스","아무무","녹턴"],"빠른 정글링으로 성장 우위. 상대 정글을 카정해 경험치 차이를 벌리세요."],
+["카직스",["리 신","자르반 4세","그레이브즈"],["엘리스","녹턴"],"고립된 적을 노리는 암살형. 진화 순서는 상대 조합에 맞추세요."],
+["워윅",["그레이브즈","엘리스"],["리 신","비에고","카직스"],"체력 낮은 적을 추적하는 갱킹이 강합니다. 2~3레벨 갱이 위협적이에요."],
+["아무무",["리 신","그레이브즈","비에고"],["워윅","녹턴"],"한타 이니시가 본업. 붕대 Q 두 번으로 확실한 CC를 거세요."],
+["세주아니",["리 신","비에고"],["워윅","카직스"],"근접 아군과 함께 빙결을 터뜨리세요. 오브젝트 싸움에 강합니다."],
+["엘리스",["카직스","자르반 4세"],["그레이브즈","워윅"],"3레벨 갱킹이 가장 강합니다. 고치(E)가 맞으면 무조건 킬각이에요."],
+["녹턴",["그레이브즈","카직스","아무무"],["엘리스","리 신"],"6레벨 이후 궁극기로 사이드 라인을 급습하세요."]
+],
+"미드":[
+["아리",["갈리오","카시오페아","말자하"],["럭스","빅토르"],"매혹(E)이 맞으면 킬각. 궁극기로 진입과 회피를 모두 하세요."],
+["오리아나",["제드","카타리나","아칼리"],["럭스","신드라"],"공의 위치가 곧 위협. 한타에서 궁극기 충격파로 여러 명을 묶으세요."],
+["럭스",["제드","카타리나","야스오"],["빅토르","말자하"],"긴 사거리로 견제하고 속박(Q)을 맞힌 뒤 연계하세요. 돌진형에겐 거리 유지."],
+["야스오",["말자하","레넥톤","판테온"],["럭스","빅토르","신드라"],"바람장막(W)으로 투사체를 막고, 미니언을 타며 붙으세요."],
+["제드",["말자하","리산드라","갈리오"],["럭스","빅토르","오리아나"],"6레벨 이후 궁극기로 암살. 상대 점멸이 빠진 타이밍을 노리세요."],
+["신드라",["카타리나","야스오"],["럭스","빅토르"],"구체를 모아 궁극기 한 방 피해를 노리세요. 사거리 우위를 지키는 게 중요합니다."],
+["빅토르",["제드","야스오","카타리나"],["말자하","오리아나"],"Q 보호막으로 짧게 교환하고 후반 성장을 기다리세요."],
+["카타리나",["말자하","갈리오","럭스"],["빅토르","오리아나","신드라"],"단검 위치를 이용한 순간이동 교전. 한타는 CC가 빠진 뒤 진입하세요."],
+["아칼리",["말자하","갈리오"],["오리아나","빅토르","신드라"],"장막(W) 안에서 교환하세요. 6레벨 이후 킬 압박이 커집니다."],
+["말자하",["갈리오","아칼리"],["카타리나","야스오","제드"],"보호막 패시브로 라인을 버티고, 궁극기 제압으로 암살자를 받아치세요."]
+],
+"원딜":[
+["케이틀린",["사미라","드레이븐"],["징크스","트위치","베인"],"긴 사거리로 라인을 압박하고, 덫으로 시야와 퇴로를 막으세요."],
+["징크스",["케이틀린","드레이븐","루시안"],["카이사","트위치"],"라인전은 안전하게 버티고, 한타에서 첫 킬 후 패시브로 이어 가세요."],
+["이즈리얼",["사미라","드레이븐"],["징크스","애쉬"],"Q 견제가 핵심. 비전 이동(E)은 생존용으로 아껴 두세요."],
+["카이사",["케이틀린","루시안"],["징크스","트위치"],"진화 타이밍에 맞춰 교전을 여세요. 아군 CC 뒤에 궁극기로 진입합니다."],
+["베인",["케이틀린","애쉬","드레이븐"],["코그모","트위치"],"라인전은 버티기. 성장하면 탱커도 녹이는 후반 캐리형입니다."],
+["진",["드레이븐","사미라"],["베인","트위치"],"4번째 탄이 강력합니다. 궁극기로 멀리서 마무리를 지원하세요."],
+["애쉬",["드레이븐","루시안"],["베인","카이사"],"W 견제와 궁극기 이니시로 팀 교전을 여는 원딜입니다."],
+["미스 포츈",["이즈리얼","루시안"],["베인","트위치"],"Q 튕기기로 견제하고, 한타에서 궁극기를 좁은 지형에 쏟아부으세요."],
+["트위치",["케이틀린","드레이븐"],["베인","진"],"은신으로 측면 진입. 라인전은 서포터와 함께 기회를 노리세요."],
+["루시안",["케이틀린","베인"],["징크스","애쉬","카이사"],"짧은 교환을 여러 번. 공격적인 서포터와 함께 2레벨 싸움을 노리세요."]
+],
+"서폿":[
+["레오나",["모르가나","브랜드","자이라"],["소라카","유미","나미"],"E-Q 연계로 확정 CC. 아군 원딜과 진입 타이밍을 맞추세요."],
+["쓰레쉬",["모르가나","브랜드"],["소라카","유미"],"랜턴으로 아군을 살리고 사형 선고(Q)로 기회를 만드세요."],
+["나미",["블리츠크랭크","레오나","노틸러스"],["소라카","유미"],"평타 버프(E)와 거품(Q)으로 라인전 견제가 강합니다."],
+["룰루",["블리츠크랭크","레오나"],["유미","소라카"],"원딜을 지키는 보호형. 변이(W)로 돌진 챔피언을 끊으세요."],
+["블리츠크랭크",["모르가나","브라움"],["소라카","유미","나미"],"그랩(Q) 하나로 게임이 바뀝니다. 부시를 활용해 각을 숨기세요."],
+["모르가나",["브랜드","자이라"],["레오나","블리츠크랭크","노틸러스","쓰레쉬"],"블랙 실드(E)로 상대 이니시를 막고, 속박(Q)으로 반격하세요."],
+["노틸러스",["모르가나","브라움"],["소라카","유미"],"닻(Q)과 패시브 속박으로 CC가 많아 갱킹 연계가 좋습니다."],
+["소라카",["블리츠크랭크","레오나","노틸러스"],["유미","나미"],"회복으로 장기전 우위. 침묵(E)으로 상대 진입을 끊으세요."],
+["유미",["블리츠크랭크","레오나","노틸러스"],["소라카"],"원딜에 붙어 버프와 회복. 라인전 견제는 Q로 조금씩."],
+["브랜드",["블리츠크랭크","노틸러스"],["소라카","유미","쓰레쉬"],"딜 서포터. 기절 연계(Q-E)로 라인전부터 강하게 압박하세요."]
+]};
+
+const ID={"다리우스":"Darius","가렌":"Garen","피오라":"Fiora","세트":"Sett","제이스":"Jayce","티모":"Teemo","나서스":"Nasus","말파이트":"Malphite","오른":"Ornn","레넥톤":"Renekton","마오카이":"Maokai","퀸":"Quinn","케일":"Kayle","포피":"Poppy","렝가":"Rengar","카밀":"Camille","판테온":"Pantheon","블라디미르":"Vladimir","케넨":"Kennen","트린다미어":"Tryndamere",
+"리 신":"LeeSin","비에고":"Viego","자르반 4세":"JarvanIV","그레이브즈":"Graves","카직스":"Khazix","워윅":"Warwick","아무무":"Amumu","세주아니":"Sejuani","엘리스":"Elise","녹턴":"Nocturne",
+"아리":"Ahri","오리아나":"Orianna","럭스":"Lux","야스오":"Yasuo","제드":"Zed","신드라":"Syndra","빅토르":"Viktor","카타리나":"Katarina","아칼리":"Akali","말자하":"Malzahar","갈리오":"Galio","카시오페아":"Cassiopeia","리산드라":"Lissandra",
+"케이틀린":"Caitlyn","징크스":"Jinx","이즈리얼":"Ezreal","카이사":"Kaisa","베인":"Vayne","진":"Jhin","애쉬":"Ashe","미스 포츈":"MissFortune","트위치":"Twitch","루시안":"Lucian","사미라":"Samira","드레이븐":"Draven","코그모":"KogMaw",
+"레오나":"Leona","쓰레쉬":"Thresh","나미":"Nami","룰루":"Lulu","블리츠크랭크":"Blitzcrank","모르가나":"Morgana","노틸러스":"Nautilus","소라카":"Soraka","유미":"Yuumi","브랜드":"Brand","자이라":"Zyra","브라움":"Braum",
+"사이온":"Sion","릴리아":"Lillia","오공":"MonkeyKing","초가스":"Chogath","브라이어":"Briar","에코":"Ekko","트위스티드 페이트":"TwistedFate","애니":"Annie","자야":"Xayah","벨코즈":"Velkoz","알리스타":"Alistar"};
+const src=n=>ID[n]?`img/${ID[n]}.png`:"";
+const pic=(n,cls="pic")=>ID[n]?`<span class="${cls}"><img src="${src(n)}" alt="" loading="lazy"></span>`:"";
+const COMPS=[
+["한타 원콤","★★☆",["오른","아무무","오리아나","미스 포츈","레오나"],"광역 CC를 한 번에 겹쳐 5대5 한타를 한 번에 끝내는 조합.","6레벨 이후, 드래곤·바론 한타","용·바론 앞 좁은 지형에서 싸움을 거세요. 아무무 궁극기, 오리아나 충격파, 미스 포츈 궁극기 순서로 연계.","이니시가 빗나가거나 상대가 흩어져 오면 힘이 빠져요. 사이드 압박에 약해요."],
+["초보도 쉬운 무난픽","★☆☆",["가렌","워윅","말자하","케이틀린","레오나"],"조작이 쉽고 할 일이 분명한 챔피언 위주. 회사 친선 자랭 입문용.","초중반 라인전, 3~4레벨 갱킹","케이틀린 사거리로 바텀을 밀고, 워윅이 체력 낮은 라인에 갱킹. 말자하 궁극기와 레오나로 한 명씩 확실히 잡기.","후반 한타 연계가 단순해서, 잘 짜인 조합을 만나면 밀릴 수 있어요."],
+["원딜 보호","★★☆",["오른","세주아니","오리아나","징크스","룰루"],"라인전은 버티고, 후반에 징크스를 지켜서 이기는 조합.","30분 이후, 원딜 3코어","초반엔 무리하지 말고 파밍. 한타에서는 앞라인이 버티고 룰루가 징크스에게 궁극기와 실드를 몰아줘요.","초반에 몰아치는 돌진 조합에 약해요. 15분 전 사고 조심."],
+["돌진 다이브","★★★",["레넥톤","리 신","아칼리","카이사","노틸러스"],"상대 후방 딜러에게 동시에 뛰어들어 빠르게 지우는 조합.","6~16분, 첫 전령·드래곤","초반 갱킹으로 킬을 내고 타워 다이브까지. 노틸러스와 리 신이 걸면 아칼리와 카이사가 따라 들어가요.","진입 타이밍이 어긋나면 각개격파당해요. 후반엔 탱커 상대가 어려워요."],
+["포킹 · 공성","★★★",["제이스","그레이브즈","빅토르","이즈리얼","럭스"],"긴 사거리로 체력을 깎아 놓고 싸우거나 타워를 미는 조합.","중반 오브젝트, 타워 공성","싸움을 바로 열지 말고 스킬로 체력을 깎은 뒤 진입. 와드로 시야를 넓게 잡아 상대 진입을 미리 보세요.","돌진형이 붙으면 약해요. 스킬이 빗나가면 딜이 안 나와요."],
+["끊어먹기","★★☆",["카밀","엘리스","아리","애쉬","쓰레쉬"],"확정 CC로 한 명을 먼저 잡고 4대5를 만드는 조합.","시야 싸움, 정글 장악 시","사이드에 혼자 있는 적을 쓰레쉬 그랩, 애쉬 화살, 아리 매혹으로 잡고 숫자 우위로 오브젝트를 가져가요.","뭉쳐 다니는 상대에겐 각이 안 나와요. 시야 장악이 필수예요."]];
+const META={"탑":[["케일",28,51.84],["말파이트",9,51.39],["다리우스",16,50.93],["가렌",19,50.76]],
+"정글":[["사이온",1,54.07],["릴리아",3,51.83],["오공",4,51.75],["초가스",5,51.66],["브라이어",7,51.54],["자르반 4세",20,50.35],["비에고",22,50.03],["리 신",24,48.45]],
+"미드":[["애니",27,52.32],["에코",2,52.17],["아리",10,51.39],["카타리나",13,51.06],["트위스티드 페이트",18,50.76]],
+"원딜":[["벨코즈",25,53.53],["코그모",26,52.47],["자야",8,51.45],["징크스",17,50.86],["진",21,50.06],["카이사",23,49.69]],
+"서폿":[["레오나",6,51.64],["알리스타",11,51.25],["블리츠크랭크",12,51.12],["나미",14,50.99],["쓰레쉬",15,50.97]]};
+const IDX={};LANES.forEach(l=>{IDX[l]={};D[l].forEach(c=>IDX[l][c[0]]={hard:c[1],good:c[2],tip:c[3]})});
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+
+const KEY="lolradar.v1";
+let S={lane:"미드",me:"아리",en:"제드",slot:"me",team:{탑:{p:"",c:""},정글:{p:"",c:""},미드:{p:"",c:""},원딜:{p:"",c:""},서폿:{p:"",c:""}}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&s.team){S=Object.assign(S,s);LANES.forEach(l=>{S.team[l]=Object.assign({p:"",c:""},S.team[l]||{})})}}catch(e){}
+if(!Object.values(S.team).some(t=>t.p||t.c)){
+  // 예시 조합 (자유롭게 바꾸세요)
+  [["탑","김탑","오른"],["정글","이정글","리 신"],["미드","박미드","아리"],["원딜","최원딜","케이틀린"],["서폿","정서폿","레오나"]].forEach(([l,p,c])=>S.team[l]={p,c});
+}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+function verdict(){
+  const L=IDX[S.lane],me=L[S.me],en=L[S.en];
+  if(!S.me||!S.en) return {k:"wait",t:"챔피언을 골라 주세요",c:"#8fb6e8"};
+  if(S.me===S.en) return {k:"mirror",t:"미러전 · 실력 싸움",c:"#e8f6ff"};
+  if(me&&me.good.includes(S.en)||en&&en.hard.includes(S.me)) return {k:"good",t:"유리한 상성",c:"#5dffc8"};
+  if(me&&me.hard.includes(S.en)||en&&en.good.includes(S.me)) return {k:"bad",t:"불리한 상성",c:"#ff5c8a"};
+  return {k:"even",t:"팽팽한 상성",c:"#3fd4ff"};
+}
+
+function scope(){
+  const v=verdict();
+  const ticks=Array.from({length:72},(_,i)=>{const a=i*5*Math.PI/180,r1=i%6?182:174;return `<line x1="${200+Math.cos(a)*r1}" y1="${200+Math.sin(a)*r1}" x2="${200+Math.cos(a)*188}" y2="${200+Math.sin(a)*188}"/>`}).join("");
+  const dots=Array.from({length:28},(_,i)=>{const a=i*(360/28)*Math.PI/180;return `<rect x="${200+Math.cos(a)*112-4}" y="${200+Math.sin(a)*112-4}" width="8" height="8" fill="${i%3?"#3fd4ff":"#ffffff"}" opacity="${i%3?.9:.95}" transform="rotate(${i*360/28+90} ${200+Math.cos(a)*112} ${200+Math.sin(a)*112})"/>`}).join("");
+  const frac={good:.8,even:.5,bad:.2,mirror:.5,wait:0}[v.k],C=2*Math.PI*150;
+  const short=n=>n.length>5?n.slice(0,5)+"…":n;
+  document.getElementById("scope").innerHTML=`<svg viewBox="0 0 400 400" role="img" aria-label="${esc(S.me||"-")} 대 ${esc(S.en||"-")}: ${esc(v.t)}">
+<defs><radialGradient id="glow"><stop offset="0" stop-color="#1e7bff" stop-opacity=".45"/><stop offset="1" stop-color="#1e7bff" stop-opacity="0"/></radialGradient>
+<filter id="bl"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<circle cx="200" cy="200" r="198" fill="url(#glow)"/>
+<g stroke="#3fd4ff" stroke-opacity=".55" stroke-width="1.5">${ticks}</g>
+<circle cx="200" cy="200" r="192" fill="none" stroke="#3fd4ff" stroke-opacity=".35"/>
+<g class="spin2"><circle cx="200" cy="200" r="166" fill="none" stroke="#3fd4ff" stroke-width="7" stroke-dasharray="46 22" stroke-opacity=".75"/></g>
+<circle cx="200" cy="200" r="150" fill="none" stroke="#0d2f78" stroke-width="10"/>
+<circle cx="200" cy="200" r="150" fill="none" stroke="${v.c}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C*frac} ${C}" transform="rotate(-90 200 200)" filter="url(#bl)" opacity=".8"/>
+<circle cx="200" cy="200" r="150" fill="none" stroke="${v.c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C*frac} ${C}" transform="rotate(-90 200 200)"/>
+<g class="spin">${dots}</g>
+<circle cx="200" cy="200" r="94" fill="#031046" stroke="#3fd4ff" stroke-opacity=".7"/>
+<circle cx="200" cy="200" r="84" fill="none" stroke="#3fd4ff" stroke-opacity=".35" stroke-dasharray="60 14"/>
+<text x="200" y="138" text-anchor="middle" fill="#8fb6e8" font-size="13">${esc(S.lane)} 라인전</text>
+<clipPath id="cm"><circle cx="157" cy="182" r="30"/></clipPath><clipPath id="ce"><circle cx="243" cy="182" r="30"/></clipPath>
+<circle cx="157" cy="182" r="31" fill="#0c3aa0"/>${S.me&&ID[S.me]?`<image href="${src(S.me)}" x="127" y="152" width="60" height="60" clip-path="url(#cm)"/>`:""}<circle cx="157" cy="182" r="31" fill="none" stroke="#3fd4ff" stroke-width="2.5"/>
+<circle cx="243" cy="182" r="31" fill="#3a0c2a"/>${S.en&&ID[S.en]?`<image href="${src(S.en)}" x="213" y="152" width="60" height="60" clip-path="url(#ce)"/>`:""}<circle cx="243" cy="182" r="31" fill="none" stroke="#ff5c8a" stroke-width="2.5"/>
+<text x="200" y="187" text-anchor="middle" fill="#3fd4ff" font-size="14" font-family="Chakra Petch" font-weight="700">VS</text>
+<text x="157" y="232" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">${esc(short(S.me||"-"))}</text>
+<text x="243" y="232" text-anchor="middle" fill="#ff9ab6" font-size="15" font-weight="700">${esc(short(S.en||"-"))}</text>
+<text x="200" y="262" text-anchor="middle" fill="${v.c}" font-size="16" font-weight="700">${esc(v.t)}</text>
+</svg>`;
+}
+
+function chips(el,list,cls){
+  const known=IDX[S.lane];
+  el.innerHTML=list.length?list.map(n=>known[n]?`<button class="chip ${cls}" type="button" data-n="${esc(n)}">${pic(n)}${esc(n)}</button>`:`<span class="chip ${cls}">${pic(n)}${esc(n)}</span>`).join(""):`<p class="empty">정보 없음</p>`;
+}
+
+function render(){
+  document.getElementById("tabs").innerHTML=LANES.map(l=>`<button class="tab" type="button" data-l="${l}" aria-pressed="${l===S.lane}">${l}</button>`).join("");
+  document.getElementById("meName").textContent=S.me||"-";
+  document.getElementById("enName").textContent=S.en||"-";
+  document.getElementById("slotMe").setAttribute("aria-pressed",S.slot==="me");
+  document.getElementById("slotEn").setAttribute("aria-pressed",S.slot==="en");
+  const q=document.getElementById("q").value.trim();
+  const me=IDX[S.lane][S.me];
+  const list=D[S.lane].filter(c=>!q||c[0].includes(q));
+  document.getElementById("grid").innerHTML=list.length?list.map(([n])=>{
+    const cls=[n===S.me?"me":"",n===S.en?"en":"",me&&me.hard.includes(n)?"hard":"",me&&me.good.includes(n)?"good":""].join(" ");
+    return `<button class="ch ${cls}" type="button" data-n="${esc(n)}"><i><img src="${src(n)}" alt="" loading="lazy"></i>${esc(n)}</button>`}).join(""):`<p class="empty">검색 결과가 없어요.</p>`;
+  document.getElementById("hardT").textContent=(S.me||"내 챔피언")+"이(가) 어려운 상대";
+  document.getElementById("goodT").textContent=(S.me||"내 챔피언")+"이(가) 잘 잡는 상대";
+  chips(document.getElementById("hard"),me?me.hard:[],"h");
+  chips(document.getElementById("good"),me?me.good:[],"g");
+  document.getElementById("tip").textContent=me?me.tip:"내 챔피언을 고르면 운영 포인트가 나와요.";
+  document.getElementById("addTeam").textContent=`${S.me||"내 챔피언"} → ${S.lane}에 넣기`;
+  document.getElementById("board").innerHTML=LANES.map(l=>{const t=S.team[l];return `<div class="seat"><h3>${l}</h3>
+<input type="text" id="p-${l}" data-p="${l}" value="${esc(t.p)}" placeholder="팀원 이름" aria-label="${l} 팀원 이름">
+<div class="who">${t.c?pic(t.c):""}<div class="pick ${t.c?"":"none"}">${t.c?esc(t.c):"아직 안 골랐어요"}</div></div></div>`}).join("");
+  scope();save();
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.l){if(S.lane!==b.dataset.l){S.lane=b.dataset.l;S.me=S.team[S.lane].c||"";S.en="";S.slot=S.me?"en":"me";document.getElementById("q").value=""}render();return}
+  if(b.id==="slotMe"){S.slot="me";render();return}
+  if(b.id==="slotEn"){S.slot="en";render();return}
+  if(b.dataset.n&&b.classList.contains("chip")){S.en=b.dataset.n;S.slot="en";render();return}
+  if(b.dataset.n){if(S.slot==="me"){S.me=b.dataset.n;S.slot="en"}else{S.en=b.dataset.n}render();return}
+  if(b.id==="addTeam"&&S.me){S.team[S.lane].c=S.me;render();return}
+  if(b.id==="reset"){LANES.forEach(l=>S.team[l].c="");render()}
+});
+document.getElementById("comps").innerHTML=COMPS.map(([nm,lv,cs,con,when,how,weak],i)=>`<article class="comp">
+<h3>${nm}<span>${lv}</span></h3>
+<div class="five">${cs.map((c,j)=>`<div>${pic(c)}${esc(c)}<small>${LANES[j]}</small></div>`).join("")}</div>
+<p>${con}</p>
+<dl><dt>강한 때</dt><dd>${when}</dd><dt>운영법</dt><dd>${how}</dd><dt>약점</dt><dd class="weak">${weak}</dd></dl>
+<button class="act" type="button" data-comp="${i}">우리 팀에 적용</button></article>`).join("");
+document.getElementById("meta").innerHTML=LANES.map(l=>`<div><h3>${l}</h3>${META[l].map(([n,rk,wr])=>`<div class="mrow"><span class="wr" style="text-align:left;color:var(--dim)">${rk}위</span><span class="nm">${pic(n)}${esc(n)}</span><span class="bar"><b style="width:${Math.max(0,(wr-46)/(56-46)*100)}%"></b></span><span class="wr">${wr.toFixed(2)}%</span></div>`).join("")}</div>`).join("");
+document.addEventListener("click",e=>{const b=e.target.closest("[data-comp]");if(!b)return;COMPS[+b.dataset.comp][2].forEach((c,j)=>S.team[LANES[j]].c=c);render();document.querySelector(".team").scrollIntoView({behavior:"smooth",block:"start"})});
+document.getElementById("q").addEventListener("input",render);
+document.getElementById("board").addEventListener("input",e=>{const l=e.target.dataset.p;if(l){S.team[l].p=e.target.value;save()}});
+render();
+}
+</script>
+</body>
+</html>
