@@ -297,7 +297,7 @@ function teamStatus(){
   document.getElementById("saveTeam").disabled=!canWrite||mode==="connecting";
   document.getElementById("teamNote").textContent=mode==="shared"
     ?"팀 공유 저장 중: 저장을 누르면 이 페이지를 여는 팀원 모두에게 같은 이름과 챔피언이 보여요. 다른 팀원이 저장하면 자동으로 바뀌어요."
-    :"라인마다 팀원 이름과 챔피언을 바꾼 뒤 저장을 누르세요. 지금은 이 브라우저에만 저장돼요. 팀 공유 저장은 claude.ai 페이지에서 열었을 때 동작해요.";
+    :"라인마다 팀원 이름과 챔피언을 바꾼 뒤 저장을 누르세요. 지금은 이 브라우저에만 저장돼요. 팀 공유 저장을 쓰려면 새로고침 후 팀 비밀번호를 입력하세요.";
 }
 async function saveTeam(){
   if(!canWrite)return;
@@ -473,8 +473,38 @@ function onMemo(snap){
   if(at&&v.by)nameOf(String(v.by)).then(n=>{if(n&&!memoDirty)memoSt.textContent=`팀 공유 · 저장됨 · ${hm(at)} · ${n}`});
 }
 
+// Supabase 공유 저장 (claude.ai 밖, 예: GitHub Pages). 비밀번호는 서버 함수가 확인
+const SB="https://yidwivluaqeczfugfwyl.supabase.co/rest/v1/rpc/",SK="sb_publishable_FsXIYfsia7n51gr3pnFGrQ_Gx3lQJWb",PWK="lolradar.pw";
+let PW="",lastPull="";try{PW=localStorage.getItem(PWK)||""}catch(e){}
+async function rpc(fn,body){
+  const r=await fetch(SB+fn,{method:"POST",headers:{apikey:SK,"Content-Type":"application/json"},body:JSON.stringify(Object.assign({pw:PW},body))});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok){const e=new Error((j&&j.message)||("HTTP "+r.status));e.bad=!!(j&&j.message==="bad_password");throw e}
+  return j;
+}
+// 기존 db 코드가 그대로 쓰도록 같은 모양(collection().doc().set / doc().set)으로 감쌈
+const SBDB={collection:()=>({doc:id=>({set:v=>rpc("lol_save_lane",{in_lane:id,in_p:v.p,in_c:v.c})})}),doc:()=>({set:v=>rpc("lol_save_memo",{in_text:v.text})})};
+async function pull(){
+  const j=await rpc("lol_load",{})||{},k=JSON.stringify(j);
+  if(k===lastPull)return;lastPull=k; // 바뀐 게 없으면 다시 그리지 않음(선택 상자 닫힘 방지)
+  onTeam({docs:(j.team||[]).map(t=>({id:t.lane,data:()=>t})),metadata:{fromCache:false}});
+  onMemo(j.memo?{exists:true,data:()=>j.memo}:{exists:false});
+}
+async function sbStart(){
+  if(!PW){PW=(prompt("팀 공유 비밀번호를 입력하세요.\n취소하면 이 브라우저에만 저장돼요.")||"").trim();if(!PW)return}
+  mode="connecting";teamStatus();
+  try{await pull()}catch(e){
+    mode="local";teamStatus();
+    if(e.bad){PW="";try{localStorage.removeItem(PWK)}catch(_){};alert("비밀번호가 틀렸어요.");return sbStart()}
+    return;
+  }
+  try{localStorage.setItem(PWK,PW)}catch(e){}
+  DB=SBDB;mode="shared";teamStatus();
+  // shortcut: 10초 폴링이라 다른 팀원 변경이 최대 10초 늦게 보임, 실시간이 필요하면 Supabase Realtime으로
+  setInterval(()=>{if(!document.hidden&&mode==="shared")pull().catch(e=>{if(e.bad){PW="";try{localStorage.removeItem(PWK)}catch(_){};mode="local";teamStatus()}})},10000);
+}
 (async()=>{
-  const cl=window.claude;if(!cl||typeof cl.use!=="function")return;
+  const cl=window.claude;if(!cl||typeof cl.use!=="function")return sbStart();
   mode="connecting";teamStatus();
   const timer=setTimeout(()=>{if(mode==="connecting"){mode="local";teamStatus()}},10000);
   let db=null;try{db=await cl.use("db")}catch(e){}
